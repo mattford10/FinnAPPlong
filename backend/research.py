@@ -2,6 +2,7 @@
 import logging
 import math
 import os
+import re
 from datetime import date, timedelta, datetime, timezone
 from urllib.parse import urlsplit
 
@@ -166,15 +167,49 @@ def news():
 FRED_RELEASES = {"10":("Consumer Price Index","High"), "50":("Employment Situation","High"),
                  "53":("Gross Domestic Product","High"),"323":("Federal Open Market Committee Statement","High")}
 
+BLS_CALENDAR_URL = "https://www.bls.gov/schedule/news_release/bls.ics"
+BLS_RELEASES = {
+    "Consumer Price Index":"High","Producer Price Index":"High","Employment Situation":"High",
+    "Job Openings and Labor Turnover Survey":"Medium","Employment Cost Index":"Medium",
+    "Productivity and Costs":"Medium","Real Earnings":"Medium",
+}
+
+def bls_calendar(today, end):
+    import httpx
+    try:
+        response = httpx.get(BLS_CALENDAR_URL,timeout=8)
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        log.info("BLS calendar unavailable (%s)",type(exc).__name__)
+        return []
+    text = re.sub(r"\r?\n[ \t]","",response.text)
+    events = []
+    for event in text.split("BEGIN:VEVENT")[1:]:
+        name = re.search(r"^SUMMARY:([^\r\n]+)",event,re.MULTILINE)
+        start = re.search(r"^DTSTART(?:;[^:\r\n]+)?:(\d{8})(?:T(\d{4})\d{2})?",event,re.MULTILINE)
+        if not name or name[1] not in BLS_RELEASES or not start:
+            continue
+        try:
+            day = datetime.strptime(start[1],"%Y%m%d").date()
+        except ValueError:
+            continue
+        if today <= day <= end:
+            release_time = start[2]
+            events.append({"date":day.isoformat(),"event":name[1],"country":"US","importance":BLS_RELEASES[name[1]],
+                           "source":"U.S. Bureau of Labor Statistics","url":BLS_CALENDAR_URL,
+                           "time":f"{release_time[:2]}:{release_time[2:]} ET" if release_time else None})
+    return events
+
 def calendar():
     key = os.getenv("FRED_API_KEY")
     today = datetime.now(timezone.utc).date()
-    def download():
+    end = today + timedelta(days=45)
+    def download_fred():
         import httpx
         try:
             response = httpx.get("https://api.stlouisfed.org/fred/releases/dates", params={
                 "api_key":key,"file_type":"json","realtime_start":today.isoformat(),
-                "realtime_end":(today+timedelta(days=45)).isoformat(),
+                "realtime_end":end.isoformat(),
                 "include_release_dates_with_no_data":"true","limit":1000,
             }, timeout=8)
             response.raise_for_status()
@@ -185,6 +220,10 @@ def calendar():
         return [{"date":row["date"],"event":FRED_RELEASES[str(row["release_id"])][0],
                  "country":"US","importance":FRED_RELEASES[str(row["release_id"])][1],"source":"FRED"}
                 for row in rows if str(row.get("release_id")) in FRED_RELEASES]
-    actual = cached("equity:calendar:v2",download,3600) if key else []
-    return actual or [{"date":(today+timedelta(days=offset)).isoformat(),"event":name,"country":"US","importance":impact,
+    actual = {}
+    if os.getenv("MARKET_MODE") != "sample":
+        fred = cached("equity:calendar:fred:v2",download_fred,3600) if key else []
+        bls = cached("equity:calendar:bls:v1",lambda:bls_calendar(today,end),3600)
+        actual = {(row["date"],row["event"]):row for row in fred+bls}
+    return sorted(actual.values(),key=lambda row:(row["date"],row["event"])) or [{"date":(today+timedelta(days=offset)).isoformat(),"event":name,"country":"US","importance":impact,
                         "source":"Sample · Illustrative date"} for offset,(name,impact) in enumerate(FRED_RELEASES.values(),3)]

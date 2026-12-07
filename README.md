@@ -64,7 +64,7 @@ The Streamlit companion includes rankings, portfolio analysis and backtesting. I
 ### FastAPI on Railway
 
 1. Deploy this repository using the root Dockerfile. Add Railway PostgreSQL and Redis, then map the service connection strings to `DATABASE_URL` and `REDIS_URL`. The API initializes its schema on startup. Set a public HTTPS domain to reach the Vercel rewrite.
-2. Set `APP_ENV=production` and `APP_ORIGIN` to the deployed frontend origin with no path. Configure the SMTP host, port, credentials and sender before enabling password recovery. Optionally set a FRED API key for supported releases.
+2. Set `APP_ENV=production` and `APP_ORIGIN` to the deployed frontend origin with no path. Configure the SMTP host, port, credentials and sender before enabling password recovery. The economic calendar uses the Bureau of Labor Statistics release feed. Optionally set a FRED API key for additional U.S. releases.
 3. Add a separate Railway cron service using the same image and database/cache connection settings. Override the start command to `python -m backend.market`. Run after U.S. market close on weekdays, for example `30 23 * * 1-5` UTC. Use cron execution without the web service health check or restart policy. Restrict worker overlap and monitor failures, coverage and snapshot age.
 4. Confirm `GET /api/health` returns HTTP 200. Run registration, login, reset delivery and alerts in the deployed environment. Verify database backup and restore and confirm trusted proxy settings before enabling forwarded-IP rate limiting.
 
