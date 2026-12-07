@@ -1,0 +1,9 @@
+argon2-cffi==25.1.0
+email-validator==2.4.0
+fastapi==0.165.2
+httpx==0.29.0
+numpy==2.5.5
+psycopg[binary,pool]==3.3.9
+redis==8.2.0
+uvicorn==0.56.0
+yfinance==1.8.0

@@ -1,0 +1,10 @@
+*
+!backend/
+!backend/**
+!db/
+!db/**
+!public/
+!public/universe.json
+!Dockerfile
+backend/**/__pycache__/
+backend/tests/
