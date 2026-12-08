@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .engine import WEIGHTS, close_metrics, sample_history
 from .market import cached, chart, finite, statements, stocks, yahoo
+from .ratios import sample_fundamentals
 from .storage import connection
 
 log = logging.getLogger(__name__)
@@ -101,14 +102,16 @@ def detail(stock):
             technicals["rsi14"] = 100*up/(up+down) if up+down else 50
         technicals["historicalReturn"] = bars[-1]["adjusted"]/bars[0]["adjusted"]-1
     if sample:
-        seed = stock["rank"] % 19
+        seed = stock.get("sampleRank", stock["rank"]) % 19
+        metrics = sample_fundamentals(stock)
         financials={"income":{},"balance":{},"cashflow":{}}
         for i in range(4):
             year = str(2025-i)+"-12-31"
             revenue = stock["cap"]*1e9/(3 + seed*.38) / (1+(seed+2)/100)**i
             profit = revenue*(.09+seed*.008)
             financials["income"][year]={"Total Revenue":revenue,"Net Income":profit}
-            financials["balance"][year]={"Total Assets":revenue*.9,"Total Debt":revenue*.27}
+            equity = profit / metrics["returnOnEquity"]
+            financials["balance"][year]={"Total Assets":equity+revenue*.45,"Total Debt":revenue*.27,"Stockholders Equity":equity}
             financials["cashflow"][year]={"Operating Cash Flow":profit*1.41,"Free Cash Flow":profit*1.07}
         eps=stock["price"]/(18+seed)
         dividends=[{"date":f"2025-{month:02}-12","amount":round(stock["price"]*.004,2)} for month in (12,9,6,3)] if seed%3 else []
@@ -118,9 +121,7 @@ def detail(stock):
                              for i,month in enumerate((2,5,8,11))],
                  "dividends":dividends,
                  "analysts":[{"period":"0m","strongBuy":4+seed//2,"buy":7+seed//2,"hold":5,"sell":1,"strongSell":0}]}
-        metrics={"trailingPE":18+seed,"priceToSalesTrailing12Months":3+seed*.38,"enterpriseToEbitda":12+seed*.7,
-                 "revenueGrowth":(seed+2)/100,"profitMargins":.09+seed*.008,"returnOnEquity":.12+seed*.007,
-                 "dividendYield":.016 if dividends else 0,**technicals}
+        metrics.update(technicals)
         strengths=["Illustrative score and trading history."]
         weaknesses=["Sample observations cannot establish investable performance."]
         outlook="Illustrative only. Live fundamentals and analyst coverage are required to assess growth."

@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from . import auth, engine, market, research
+from .ratios import ratio_analysis
 from .storage import connection, init
 
 log = logging.getLogger(__name__)
@@ -87,6 +88,14 @@ def market_status():
 @api.get("/rankings", tags=["stocks"])
 def list_stocks():
     return market.stocks()
+
+@api.get("/stocks/{ticker}/ratios", tags=["stocks"])
+def stock_ratios(ticker: str):
+    rows = market.stocks()
+    stock = next((row for row in rows if row["ticker"] == ticker.upper()), None)
+    if stock is None:
+        raise HTTPException(404, "Stock is outside the tracked universe.")
+    return ratio_analysis(stock, rows)
 
 @api.get("/stocks/{ticker}", tags=["stocks"])
 def stock_detail(ticker: str, request: Request):

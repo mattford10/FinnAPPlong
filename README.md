@@ -38,7 +38,7 @@ Open `http://localhost:3000`. The API and interactive OpenAPI specification are 
 .venv/bin/python -m streamlit run streamlit_app.py
 ```
 
-The Streamlit companion includes rankings, portfolio analysis and backtesting. Its standalone mode uses reproducible sample data. Set `EQUITYLENS_API_URL` to the deployed FastAPI origin to enable provider-backed rankings and the historical-price option. App accounts and saved workspace features belong to the main Next.js application.
+The Streamlit companion includes rankings, ticker-level ratio evaluation, portfolio analysis and backtesting. Its standalone mode uses reproducible sample data. Set `EQUITYLENS_API_URL` to the deployed FastAPI origin to enable provider-backed rankings and the historical-price option. App accounts and saved workspace features belong to the main Next.js application.
 
 ## API surface
 

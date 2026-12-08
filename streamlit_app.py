@@ -9,6 +9,7 @@ import plotly.express as px
 import streamlit as st
 
 from backend.engine import BENCHMARKS, PROFILES, UNIVERSE, backtest, model_portfolio, sample_history, sample_stocks
+from backend.ratios import format_ratio, ratio_analysis
 
 st.set_page_config(page_title="EquityLens Research", page_icon="📈", layout="wide")
 st.title("EquityLens Research")
@@ -57,13 +58,47 @@ with areas[0]:
     threshold = right.slider("Minimum score", 0, 100, 0)
     shortlist = [s for s in stocks if (sector == "All sectors" or s["sector"] == sector)
                  and s["score"] >= threshold and query in f'{s["ticker"]} {s["name"]}'.casefold()]
-    st.caption(f"{len(shortlist)} of {len(stocks)} companies")
-    st.dataframe(shortlist, column_order=["rank", "ticker", "name", "sector", "price", "change", "score", "rating", "source", "asOf"],
+    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Click a ticker to evaluate its financial ratios.")
+    ranking_key = f"stock_ranking:{sector}:{threshold}:{query}"
+
+    def select_ranking_cell():
+        cells = st.session_state[ranking_key].selection.cells
+        if cells:
+            row, _ = cells[0]
+            st.session_state["ratio_ticker"] = shortlist[row]["ticker"]
+
+    st.dataframe([{k: stock.get(k) for k in ("rank", "ticker", "name", "sector", "price", "change", "score", "rating", "source", "asOf")}
+                  for stock in shortlist],
                  column_config={
+                     "ticker": "Ticker",
                      "price": st.column_config.NumberColumn("Price", format="$%.2f"),
                      "change": st.column_config.NumberColumn("Change", format="%+.2f%%"),
                      "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100),
-                 }, hide_index=True, width="stretch")
+                 }, hide_index=True, width="stretch", key=ranking_key, on_select=select_ranking_cell,
+                 selection_mode="single-cell")
+
+    stock_by_ticker = {stock["ticker"]: stock for stock in stocks}
+    ticker = st.selectbox("Ticker to evaluate", list(stock_by_ticker), index=None, key="ratio_ticker",
+                          placeholder="Choose a ticker or click one in the table")
+    if ticker:
+        stock = stock_by_ticker[ticker]
+        evaluation = ratio_analysis(stock, stocks)
+        st.subheader(f"{ticker} · Financial ratio evaluation")
+        source = "Sample · Estimated" if stock["source"] == "Sample" else stock["source"]
+        metadata = [stock["name"], evaluation["sector"], source]
+        if evaluation["asOf"]:
+            metadata.append(f"Fundamentals retrieved {evaluation['asOf'][:10]}")
+        if evaluation["stale"]:
+            metadata.append("Stale fundamentals")
+        st.caption(" · ".join(metadata))
+        st.dataframe([
+            {"Group": row["group"], "Ratio": row["name"], "Value": format_ratio(row["value"], row["unit"]),
+             "Sector median": (f"{format_ratio(row['median'], row['unit'])} ({row['peerCount']} peers)"
+                               if row["median"] is not None else "Unavailable"),
+             "Comparison": row["comparison"], "Source": row["source"], "Interpretation": row["note"]}
+            for row in evaluation["ratios"]
+        ], hide_index=True, width="stretch")
+        st.caption("Medians use at least five other tracked companies in the same sector with usable values from the same source.")
 
 with areas[1]:
     st.subheader("Portfolio lab")

@@ -178,3 +178,14 @@ tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#faf9ff}
 .table-wrap{position:relative}.chart-frame{overflow:hidden}
 .heat-row a.heat-missing{background:#eff2f8;color:#62718a}
 .button:disabled:hover,.icon-btn:disabled:hover{color:inherit;filter:none}
+
+.ratio-group{margin-bottom:16px}
+.ratio-group h3{font-size:13px;font-weight:650;margin:0 0 6px}
+.ratio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px;margin:0}
+.ratio-entry{border:1px solid var(--border,#e7ebf3);border-radius:9px;background:#f9faff;padding:10px;min-width:0}
+.ratio-entry dt{font-size:12px;font-weight:650}
+.ratio-entry dd{margin:4px 0 0;font-size:11px;color:#55647d;line-height:1.45}
+.ratio-entry .ratio-value{font-size:19px;color:#182443;font-weight:700;font-variant-numeric:tabular-nums}
+.ratio-value small{font-size:10px;color:#55647d;font-weight:500;white-space:nowrap}
+.ratio-entry .ratio-comparison{color:#5141be;font-weight:600}
+.ratio-method{font-size:11px}

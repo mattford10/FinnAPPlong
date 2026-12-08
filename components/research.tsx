@@ -46,13 +46,57 @@ function Rows({headers,rows}:{headers:string[];rows:React.ReactNode[][]}){
   if(!rows.length)return <Empty>No observations are available.</Empty>;
   return <div className="table-wrap"><table><thead><tr>{headers.map(key=><th key={key}>{key}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{value}</td>)}</tr>)}</tbody></table></div>;
 }
+type RatioEvaluation = {
+  sector:string; asOf:string|null; stale:boolean;
+  ratios:{key:string; name:string; group:string; unit:'percent'|'multiple'; value:number|null; median:number|null;
+    peerCount:number; comparison:string; source:string; note:string}[];
+};
+function ratioText(value:number,unit:'percent'|'multiple'){
+  return unit==='percent'?num(value*100)+'%':num(value)+'×';
+}
+function RatiosPanel({evaluation,error}:{evaluation?:RatioEvaluation;error:string}){
+  if(!evaluation)return <Card><Empty>{error||'Loading financial ratios…'}</Empty></Card>;
+  const groups=[...new Set(evaluation.ratios.map(row=>row.group))];
+  return <Card>
+    <div className="card-head"><div><h2><Activity size={17}/> Financial Ratio Evaluation</h2>
+      <p>{evaluation.sector} peers{evaluation.asOf?' · Fundamentals retrieved '+evaluation.asOf.slice(0,10):''}{evaluation.stale?' · Stale fundamentals':''}</p></div></div>
+    <div className="section-body">
+      {groups.map(group=><section className="ratio-group" key={group}>
+        <h3>{group}</h3><dl className="ratio-grid">
+          {evaluation.ratios.filter(row=>row.group===group).map(row=><div className="ratio-entry" key={row.key}>
+            <dt>{row.name}</dt>
+            <dd className="ratio-value">{row.value===null?'Unavailable':ratioText(row.value,row.unit)} <small>{row.value===null?null:row.source}</small></dd>
+            {(row.value!==null||row.median!==null)&&<dd className="ratio-comparison">
+              {row.value===null?'':row.comparison}{row.median===null?'':`${row.value===null?'':' · '}${ratioText(row.median,row.unit)} median (${row.peerCount} peers)`}
+            </dd>}
+            <dd>{row.note}</dd>
+          </div>)}
+        </dl>
+      </section>)}
+      <p className="muted ratio-method">Medians use at least five other tracked companies in the same sector with usable values from the same source.</p>
+    </div>
+  </Card>;
+}
 export function StockPage({stock,watched,watchReady,toggle}:{stock:Stock;watched:boolean;watchReady:boolean;toggle:()=>void}){
-  const [detail,setDetail]=useState<Detail>(),[error,setError]=useState(''),[tab,setTab]=useState('Overview'),[range,setRange]=useState('1Y');
+  const [detail,setDetail]=useState<Detail>(),[error,setError]=useState(''),[tab,setTab]=useState('Ratios'),[range,setRange]=useState('1Y');
+  const [evaluation,setEvaluation]=useState<RatioEvaluation>(),[ratioError,setRatioError]=useState('');
+  const needsDetail=tab!=='Ratios';
   useEffect(()=>{
     const controller=new AbortController();
-    api<Detail>('/stocks/'+stock.ticker,undefined,'GET',controller.signal).then(setDetail).catch(error=>{if(!controller.signal.aborted)setError(errorText(error));});
+    api<RatioEvaluation>('/stocks/'+stock.ticker+'/ratios',undefined,'GET',controller.signal).then(setEvaluation).catch(error=>{
+      if(!controller.signal.aborted)setRatioError(errorText(error));
+    });
     return ()=>controller.abort();
   },[stock.ticker]);
+  useEffect(()=>{
+    if(!needsDetail||detail)return;
+    const controller=new AbortController();
+    api<Detail>('/stocks/'+stock.ticker,undefined,'GET',controller.signal).then(result=>{
+      setError('');
+      setDetail(result);
+    }).catch(error=>{if(!controller.signal.aborted)setError(errorText(error));});
+    return ()=>controller.abort();
+  },[stock.ticker,needsDetail,detail]);
   const actual=detail?.stock||stock;
   const bars=detail?.bars.slice(range==='1M'?-22:range==='3M'?-65:range==='6M'?-130:0);
   return <>
@@ -64,9 +108,10 @@ export function StockPage({stock,watched,watchReady,toggle}:{stock:Stock;watched
       <Metric label="Model rating" value={actual.rating} note={actual.ratingProvisional?"Provisional research signal":"Research signal"}/>
       <Metric label="Market cap" value={capText(actual.cap)} note={actual.source==='Sample'?'Sample market cap':actual.capEstimated?'Estimated':undefined}/>
     </div>
-    <div className="tabs" aria-label="Stock research sections">{['Overview','Financials','Valuation','Earnings','Dividends','Analysts','Technicals'].map(item=><Button key={item} className={tab===item?'selected':'outline'} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</Button>)}</div>
-    {error&&<p className="form-msg error" role="status">{error}</p>}
-    {!detail&&tab!=='Overview'&&<Card><Empty>{error?'Stock research is temporarily unavailable.':'Loading stock research…'}</Empty></Card>}
+    <div className="tabs" aria-label="Stock research sections">{['Ratios','Overview','Financials','Valuation','Earnings','Dividends','Analysts','Technicals'].map(item=><Button key={item} className={tab===item?'selected':'outline'} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</Button>)}</div>
+    {tab==='Ratios'&&<RatiosPanel evaluation={evaluation} error={ratioError}/>}
+    {needsDetail&&error&&<p className="form-msg error" role="status">{error}</p>}
+    {needsDetail&&!detail&&tab!=='Overview'&&<Card><Empty>{error?'Stock research is temporarily unavailable.':'Loading stock research…'}</Empty></Card>}
     {tab==='Overview'&&<div className="detail-grid">
       <Card><div className="card-head"><div><h2><ChartCandlestick size={17}/> Price History</h2><p>Daily open, high, low, and close{detail?.source.includes('Sample')?' · Sample':''}</p></div><div className="segments">{['1M','3M','6M','1Y'].map(value=><button key={value} className={range===value?'selected':''} aria-pressed={range===value} onClick={()=>setRange(value)}>{value}</button>)}</div></div>
         {bars?.length?<Candles bars={bars}/>:<Empty>{detail||error?'Price history is unavailable.':'Loading price history…'}</Empty>}</Card>
