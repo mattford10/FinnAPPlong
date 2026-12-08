@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
-import { Activity, BarChart3, Bell, CalendarDays, ChartCandlestick, ChevronLeft, ExternalLink, Landmark, LockKeyhole, Newspaper, Sparkles, Star, Trash2, TrendingUp } from 'lucide-react';
+import { Activity, ArrowLeft, BarChart3, Bell, CalendarDays, ChartCandlestick, ExternalLink, Landmark, LockKeyhole, Newspaper, Sparkles, Star, Trash2, TrendingUp } from 'lucide-react';
 import type { CandlestickData } from 'lightweight-charts';
 import { api, errorText, waitForWatchlist, type Alert, type CalendarEvent, type News, type User } from './api';
 
@@ -100,7 +100,7 @@ export function StockPage({stock,watched,watchReady,toggle}:{stock:Stock;watched
   const actual=detail?.stock||stock;
   const bars=detail?.bars.slice(range==='1M'?-22:range==='3M'?-65:range==='6M'?-130:0);
   return <>
-    <Link href="/rankings" className="small-link stock-back"><ChevronLeft size={14}/> Stock Rankings</Link>
+    <Link href="/rankings" className="button outline stock-back"><ArrowLeft size={15} aria-hidden="true"/> Back to rankings</Link>
     <PageHead title={actual.ticker+' · '+actual.name} subtitle={[actual.sector,actual.industry,actual.asOf&&`Close as of ${actual.asOf}${actual.stale?' (stale)':''}`].filter(Boolean).join(' · ')} actions={<><SourceBadge source={detail?.source||actual.source}/><Button className={watched?'primary':'outline'} onClick={toggle} disabled={!watchReady} aria-pressed={watched}><Star size={14}/> {watched?'Watching':'Add to watchlist'}</Button></>}/>
     <div className="metric-grid">
       <Metric label="Price" value={money(actual.price)} note={signed(actual.change)}/>

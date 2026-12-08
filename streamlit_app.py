@@ -6,7 +6,6 @@ from datetime import date
 from html import escape
 from io import StringIO
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import plotly.express as px
@@ -53,36 +52,106 @@ profiles = list(PROFILES)
 index_names = list(BENCHMARKS)
 areas = st.tabs(["Rankings", "Portfolio Lab", "Backtesting"])
 
-with areas[0]:
-    stock_by_ticker = {stock["ticker"]: stock for stock in stocks}
-    ticker = st.selectbox("Ticker to evaluate", list(stock_by_ticker), index=None, key="ticker",
-                          placeholder="Search or choose a ticker", bind="query-params")
-    if ticker:
-        stock = stock_by_ticker[ticker]
-        evaluation = ratio_analysis(stock, stocks)
-        st.subheader(f"{ticker} · Financial ratio evaluation")
-        source = "Sample · Estimated" if stock["source"] == "Sample" else stock["source"]
-        metadata = [stock["name"], evaluation["sector"], source]
-        if evaluation["asOf"]:
-            metadata.append(f"Fundamentals retrieved {evaluation['asOf'][:10]}")
-        if evaluation["stale"]:
-            metadata.append("Stale fundamentals")
-        st.caption(" · ".join(metadata))
-        st.dataframe([
-            {"Group": row["group"], "Ratio": row["name"], "Value": format_ratio(row["value"], row["unit"]),
-             "Sector median": (f"{format_ratio(row['median'], row['unit'])} ({row['peerCount']} peers)"
-                               if row["median"] is not None else "Unavailable"),
-             "Comparison": row["comparison"], "Source": row["source"], "Interpretation": row["note"]}
-            for row in evaluation["ratios"]
-        ], hide_index=True, width="stretch")
-        st.caption("Medians use at least five other tracked companies in the same sector with usable values from the same source.")
+rankings_table = st.components.v2.component(
+    "equitylens_rankings",
+    html='<div class="rankings-table" role="region" aria-label="Stock rankings table" tabindex="0"></div>',
+    css="""
+        .rankings-table { max-height: 28rem; overflow: auto; border: 1px solid #dfe3ee; border-radius: .75rem; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
+        th, td { padding: .45rem .75rem; white-space: nowrap; text-align: left; }
+        th { position: sticky; top: 0; z-index: 1; background: var(--st-secondary-background-color, #eef0f8); }
+        td { border-top: 1px solid #dfe3ee66; }
+        tr:hover td { background: var(--st-secondary-background-color, #f7f8fc); }
+        button { border: 0; background: transparent; color: var(--st-link-color, #4b44b4);
+                 font: inherit; font-weight: 700; cursor: pointer; min-height: 2.5rem; padding: .25rem .5rem; }
+        button:hover { text-decoration: underline; }
+        button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: .25rem; }
+    """,
+    js="""
+        export default function ({ data, parentElement, setTriggerValue }) {
+            const table = parentElement.querySelector('.rankings-table');
+            table.innerHTML = data;
+            function selectTicker(event) {
+                const button = event.target.closest('button[data-ticker]');
+                if (button) setTriggerValue('selected', button.dataset.ticker);
+            }
+            table.addEventListener('click', selectTicker);
+            return () => table.removeEventListener('click', selectTicker);
+        }
+    """,
+)
 
+
+def show_ratios(stock, stocks):
+    st.button("Back to rankings", icon=":material/arrow_back:", type="tertiary",
+              on_click=lambda: st.query_params.pop("ticker", None))
+    evaluation = ratio_analysis(stock, stocks)
+    st.subheader(f"{stock['ticker']} · {stock['name']}")
+    source = "Sample · Estimated" if stock["source"] == "Sample" else stock["source"]
+    metadata = [evaluation["sector"], source]
+    if evaluation["asOf"]:
+        metadata.append(f"Fundamentals retrieved {evaluation['asOf'][:10]}")
+    if evaluation["stale"]:
+        metadata.append("Stale fundamentals")
+    st.caption(" · ".join(metadata))
+
+    groups = {}
+    for row in evaluation["ratios"]:
+        groups.setdefault(row["group"], []).append(row)
+    panels = []
+    for group, rows in groups.items():
+        entries = []
+        for row in rows:
+            value = format_ratio(row["value"], row["unit"])
+            comparison = row["comparison"] if row["value"] is not None else ""
+            if row["median"] is not None:
+                median_value = format_ratio(row["median"], row["unit"])
+                median_text = f"{median_value} median · {row['peerCount']} peers"
+                comparison = f"{comparison} · {median_text}" if comparison else median_text
+            value_source = f'<span class="ratio-source">{escape(row["source"])}</span>' if row["source"] not in (source, "Unavailable") else ""
+            comparison_line = f'<dd class="ratio-comparison">{escape(comparison)}</dd>' if comparison else ""
+            entries.append(f"""
+                <div class="ratio-item">
+                  <dt>{escape(row["name"])}</dt>
+                  <dd class="ratio-value">{escape(value)} {value_source}</dd>
+                  {comparison_line}<dd class="ratio-note">{escape(row["note"])}</dd>
+                </div>
+            """)
+        panels.append(f'<section class="ratio-group"><h4>{escape(group)}</h4><dl>{"".join(entries)}</dl></section>')
+    st.html(f"""
+        <style>
+          .stock-ratio-panel h3 {{ margin: .3rem 0 .75rem; }}
+          .stock-ratio-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }}
+          .stock-ratio-panel .ratio-group {{ border: 1px solid #dfe3ee; border-radius: .85rem; overflow: hidden;
+                                            background: var(--st-secondary-background-color, #f7f8fc); }}
+          .stock-ratio-panel h4 {{ margin: 0; padding: .7rem 1rem; font-size: .9rem; font-weight: 700;
+                                   border-bottom: 1px solid #dfe3ee; }}
+          .stock-ratio-panel dl, .stock-ratio-panel dd {{ margin: 0; padding: 0; }}
+          .stock-ratio-panel .ratio-item {{ padding: .75rem 1rem; }}
+          .stock-ratio-panel .ratio-item + .ratio-item {{ border-top: 1px solid #dfe3ee88; }}
+          .stock-ratio-panel dt {{ font-size: .85rem; font-weight: 650; }}
+          .stock-ratio-panel .ratio-value {{ font-size: 1.45rem; font-weight: 750; font-variant-numeric: tabular-nums; }}
+          .stock-ratio-panel .ratio-source {{ font-size: .7rem; font-weight: 650; border: 1px solid #c7cde6;
+                                             border-radius: .4rem; padding: .15rem .3rem; vertical-align: middle; }}
+          .stock-ratio-panel .ratio-comparison {{ color: var(--st-link-color, #5045aa); font-size: .8rem; font-weight: 600; }}
+          .stock-ratio-panel .ratio-note {{ margin-top: .25rem; font-size: .8rem; opacity: .85; line-height: 1.5; }}
+          @media (max-width: 620px) {{ .stock-ratio-grid {{ grid-template-columns: minmax(0, 1fr); }} }}
+        </style>
+        <section class="stock-ratio-panel">
+          <h3>Financial ratio evaluation</h3>
+          <div class="stock-ratio-grid">{"".join(panels)}</div>
+        </section>
+    """)
+    st.caption("Medians use at least five other tracked companies in the same sector with usable values from the same source.")
+
+
+def show_rankings(stocks, live_count):
     st.subheader("Stock rankings")
     sector_set = sorted({s["sector"] for s in stocks})
     left, middle, right = st.columns(3)
-    query = left.text_input("Company or ticker").casefold().strip()
-    sector = middle.selectbox("Sector", ["All sectors", *sector_set])
-    threshold = right.slider("Minimum score", 0, 100, 0)
+    query = left.text_input("Company or ticker", key="ranking_query", persist_state="page").casefold().strip()
+    sector = middle.selectbox("Sector", ["All sectors", *sector_set], key="ranking_sector", persist_state="page")
+    threshold = right.slider("Minimum score", 0, 100, 0, key="ranking_minimum", persist_state="page")
     shortlist = [s for s in stocks if (sector == "All sectors" or s["sector"] == sector)
                  and s["score"] >= threshold and query in f'{s["ticker"]} {s["name"]}'.casefold()]
     columns = {"rank": "Rank", "ticker": "Ticker", "name": "Company", "sector": "Sector", "price": "Price",
@@ -90,8 +159,9 @@ with areas[0]:
     if live_count:
         columns["asOf"] = "Price date"
     sort_control, direction_control, export_control = st.columns([2, 1, 2], vertical_alignment="bottom")
-    sort_key = sort_control.selectbox("Sort by", list(columns), format_func=columns.__getitem__)
-    descending = direction_control.checkbox("Descending")
+    sort_key = sort_control.selectbox("Sort by", list(columns), format_func=columns.__getitem__,
+                                      key="ranking_sort", persist_state="page")
+    descending = direction_control.checkbox("Descending", key="ranking_descending", persist_state="page")
     shortlist = sorted((stock for stock in shortlist if stock.get(sort_key) is not None),
                        key=lambda stock: stock[sort_key], reverse=descending) + [
                            stock for stock in shortlist if stock.get(sort_key) is None
@@ -102,40 +172,41 @@ with areas[0]:
     writer.writerows([stock.get(key) for key in columns] for stock in shortlist)
     export_control.download_button("Download CSV", export.getvalue(), "equitylens-rankings.csv", "text/csv",
                                    on_click="ignore")
-    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Ticker links open ratios in a new tab.")
+    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Select a ticker to see its ratios.")
 
-    app_url = st.context.url or ""
-    rows_html = []
+    if not shortlist:
+        st.info("No companies match your filters.")
+        return
+
+    rows = []
     for stock in shortlist:
-        ticker_label = escape(stock["ticker"])
-        ticker_link = escape(f"{app_url}?{urlencode({'ticker': stock['ticker']})}", quote=True)
-        values = {
-            "ticker": f'<a href="{ticker_link}" target="_blank" rel="noopener noreferrer" '
-                      f'aria-label="{ticker_label} ratios (opens in a new tab)">{ticker_label} ↗</a>',
+        ticker = escape(stock["ticker"])
+        values = {key: escape(str(stock[key])) if stock.get(key) is not None else "—" for key in columns}
+        values.update({
+            "ticker": f'<button type="button" data-ticker="{ticker}" aria-label="View {ticker} ratios">{ticker} ›</button>',
             "price": f"${stock['price']:,.2f}",
             "change": f"{stock['change']:+.2f}%",
-        }
-        cells = [values[key] if key in values else escape(str(stock[key])) if stock.get(key) is not None else "—"
-                 for key in columns]
-        rows_html.append("<tr>" + "".join(f"<td>{value}</td>" for value in cells) + "</tr>")
-    if rows_html:
-        headings = "".join(f'<th scope="col">{label}</th>' for label in columns.values())
-        st.html(f"""
-            <style>
-              .ticker-rankings {{ max-height: 26rem; overflow: auto; border: 1px solid #dfe3ee; border-radius: .5rem; }}
-              .ticker-rankings table {{ width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; }}
-              .ticker-rankings th, .ticker-rankings td {{ white-space: nowrap; padding: .55rem .7rem; }}
-              .ticker-rankings th {{ position: sticky; top: 0; background: #eef0f8; color: #192344; z-index: 1; text-align: left; }}
-              .ticker-rankings a {{ display: inline-block; padding: .25rem .35rem; font-weight: 650; }}
-              .ticker-rankings a:focus-visible {{ outline: 2px solid currentColor; outline-offset: 2px; }}
-            </style>
-            <div class="ticker-rankings" role="region" aria-label="Stock rankings table" tabindex="0">
-              <table aria-label="Stock rankings"><thead><tr>{headings}</tr></thead>
-              <tbody>{"".join(rows_html)}</tbody></table>
-            </div>
-        """)
+        })
+        rows.append("<tr>" + "".join(f"<td>{values[key]}</td>" for key in columns) + "</tr>")
+    headings = "".join(f'<th scope="col">{label}</th>' for label in columns.values())
+
+    def open_selected():
+        ticker = st.session_state["stock_rankings"].selected
+        if any(stock["ticker"] == ticker for stock in shortlist):
+            st.query_params["ticker"] = ticker
+
+    rankings_table(key="stock_rankings", data=f'<table aria-label="Stock rankings"><thead><tr>{headings}</tr></thead>'
+                                             f'<tbody>{"".join(rows)}</tbody></table>',
+                   on_selected_change=open_selected)
+
+
+with areas[0]:
+    ticker = st.query_params.get("ticker", "").upper()
+    stock = next((item for item in stocks if item["ticker"] == ticker), None)
+    if stock is not None:
+        show_ratios(stock, stocks)
     else:
-        st.info("No companies match your filters.")
+        show_rankings(stocks, live_count)
 
 with areas[1]:
     st.subheader("Portfolio lab")

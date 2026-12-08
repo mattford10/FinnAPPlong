@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
@@ -25,6 +26,5 @@ export function SourceBadge({source}: {source:string}) {
 }
 
 export function StockLink({ticker, ...props}: Omit<ComponentProps<'a'>, 'href' | 'target' | 'rel'> & {ticker: string}) {
-  return <a {...props} href={'/stocks/'+encodeURIComponent(ticker)} target="_blank" rel="noopener noreferrer"
-    aria-label={`View ${ticker} ratios (opens in a new tab)`} />;
+  return <Link {...props} href={'/stocks/'+encodeURIComponent(ticker)} aria-label={`View ${ticker} ratios`} />;
 }
