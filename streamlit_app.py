@@ -1,7 +1,10 @@
 """Research companion for Streamlit Community Cloud."""
+import csv
 import json
 import os
 from datetime import date
+from html import escape
+from io import StringIO
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -82,23 +85,57 @@ with areas[0]:
     threshold = right.slider("Minimum score", 0, 100, 0)
     shortlist = [s for s in stocks if (sector == "All sectors" or s["sector"] == sector)
                  and s["score"] >= threshold and query in f'{s["ticker"]} {s["name"]}'.casefold()]
-    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Ticker links open ratios in a new tab.")
-    columns = ["rank", "ticker", "name", "sector", "price", "change", "score", "rating", "source"]
+    columns = {"rank": "Rank", "ticker": "Ticker", "name": "Company", "sector": "Sector", "price": "Price",
+               "change": "Change", "score": "Score", "rating": "Rating", "source": "Source"}
     if live_count:
-        columns.append("asOf")
+        columns["asOf"] = "Price date"
+    sort_control, direction_control, export_control = st.columns([2, 1, 2], vertical_alignment="bottom")
+    sort_key = sort_control.selectbox("Sort by", list(columns), format_func=columns.__getitem__)
+    descending = direction_control.checkbox("Descending")
+    shortlist = sorted((stock for stock in shortlist if stock.get(sort_key) is not None),
+                       key=lambda stock: stock[sort_key], reverse=descending) + [
+                           stock for stock in shortlist if stock.get(sort_key) is None
+                       ]
+    export = StringIO()
+    writer = csv.writer(export)
+    writer.writerow(columns.values())
+    writer.writerows([stock.get(key) for key in columns] for stock in shortlist)
+    export_control.download_button("Download CSV", export.getvalue(), "equitylens-rankings.csv", "text/csv",
+                                   on_click="ignore")
+    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Ticker links open ratios in a new tab.")
+
     app_url = st.context.url or ""
-    rows = [
-        {**{field: stock.get(field) for field in columns},
-         "ticker": f"{app_url}?{urlencode({'ticker': stock['ticker']})}"}
-        for stock in shortlist
-    ]
-    st.dataframe(rows, column_config={
-        "ticker": st.column_config.LinkColumn("Ticker", display_text=r"[?&]ticker=([^&]+)$", alignment="left",
-                                              help="Open the stock's ratio evaluation in a new tab."),
-        "price": st.column_config.NumberColumn("Price", format="$%.2f"),
-        "change": st.column_config.NumberColumn("Change", format="%+.2f%%"),
-        "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100),
-    }, hide_index=True, width="stretch")
+    rows_html = []
+    for stock in shortlist:
+        ticker_label = escape(stock["ticker"])
+        ticker_link = escape(f"{app_url}?{urlencode({'ticker': stock['ticker']})}", quote=True)
+        values = {
+            "ticker": f'<a href="{ticker_link}" target="_blank" rel="noopener noreferrer" '
+                      f'aria-label="{ticker_label} ratios (opens in a new tab)">{ticker_label} ↗</a>',
+            "price": f"${stock['price']:,.2f}",
+            "change": f"{stock['change']:+.2f}%",
+        }
+        cells = [values[key] if key in values else escape(str(stock[key])) if stock.get(key) is not None else "—"
+                 for key in columns]
+        rows_html.append("<tr>" + "".join(f"<td>{value}</td>" for value in cells) + "</tr>")
+    if rows_html:
+        headings = "".join(f'<th scope="col">{label}</th>' for label in columns.values())
+        st.html(f"""
+            <style>
+              .ticker-rankings {{ max-height: 26rem; overflow: auto; border: 1px solid #dfe3ee; border-radius: .5rem; }}
+              .ticker-rankings table {{ width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; }}
+              .ticker-rankings th, .ticker-rankings td {{ white-space: nowrap; padding: .55rem .7rem; }}
+              .ticker-rankings th {{ position: sticky; top: 0; background: #eef0f8; color: #192344; z-index: 1; text-align: left; }}
+              .ticker-rankings a {{ display: inline-block; padding: .25rem .35rem; font-weight: 650; }}
+              .ticker-rankings a:focus-visible {{ outline: 2px solid currentColor; outline-offset: 2px; }}
+            </style>
+            <div class="ticker-rankings" role="region" aria-label="Stock rankings table" tabindex="0">
+              <table aria-label="Stock rankings"><thead><tr>{headings}</tr></thead>
+              <tbody>{"".join(rows_html)}</tbody></table>
+            </div>
+        """)
+    else:
+        st.info("No companies match your filters.")
 
 with areas[1]:
     st.subheader("Portfolio lab")
