@@ -8,7 +8,7 @@ import { api, errorText, type Backtest, type Model, type Portfolio, type User } 
 import { EquityLines } from './dashboard';
 import { colors, money, num, profiles, sample, sectorNames, signed } from './data';
 import { Metric } from './research';
-import { Button, Card, PageHead, SourceBadge } from './ui';
+import { Button, Card, PageHead, SourceBadge, StockLink } from './ui';
 
 const PROFILE_DETAILS:Record<string,string>={
   Conservative:'Prioritizes stability, dividend income, and lower volatility.',
@@ -97,7 +97,7 @@ export function PortfolioPage({user}:{user:User|null}){
           <Pie data={sectorData} dataKey="value" nameKey="name" innerRadius="47%" outerRadius="78%" paddingAngle={2} isAnimationActive={false}>{sectorData.map(({name},i)=><Cell key={name} fill={colors[i%colors.length]}/>)}</Pie>
           <Tooltip formatter={value=>num(Number(value))+'%'}/></PieChart></ResponsiveContainer></div>
           <ul className="chart-legend sector-legend">{sectorData.map(({name,value},i)=><li key={name}><i style={{background:colors[i%colors.length]}}/>{name} {num(value)}%</li>)}</ul></Card></div>
-        <Card><Heading title="Recommended Allocation" text={model.source} icon={Sparkles}/><Table heads={['Ticker','Sector','Target weight','Expected return','Volatility']}>{model.allocation.map(item=><tr key={item.ticker}><td><Link className="company" href={'/stocks/'+item.ticker}><strong>{item.ticker}</strong></Link></td><td>{sectorNames[item.sector||'']||item.sector}</td><td>{num(item.weight)}%</td><td>{item.expected==null?'Unavailable':signed(item.expected)}</td><td>{item.volatility==null?'Unavailable':num(item.volatility)+'%'}</td></tr>)}</Table>
+        <Card><Heading title="Recommended Allocation" text={model.source} icon={Sparkles}/><Table heads={['Ticker','Sector','Target weight','Expected return','Volatility']}>{model.allocation.map(item=><tr key={item.ticker}><td><StockLink className="company" ticker={item.ticker}><strong>{item.ticker}</strong></StockLink></td><td>{sectorNames[item.sector||'']||item.sector}</td><td>{num(item.weight)}%</td><td>{item.expected==null?'Unavailable':signed(item.expected)}</td><td>{item.volatility==null?'Unavailable':num(item.volatility)+'%'}</td></tr>)}</Table>
           <div className="section-body">
             {user?<form className="form-actions" onSubmit={save}><label htmlFor="portfolio-name" className="sr-only">Portfolio name</label><input id="portfolio-name" className="inline-input" maxLength={100} placeholder="Portfolio name" value={name} onChange={event=>setName(event.target.value)} required/><Button className="primary" disabled={busy}><Save size={14}/> Save portfolio</Button></form>:<Link href="/settings" className="small-link">Sign in to save this allocation <ArrowRight size={13}/></Link>}
             {model.assumptions&&<p className="data-note">The optimizer caps an individual position at {model.assumptions.maxPositionWeight}% and a sector at {model.assumptions.maxSectorWeight}%. Return and correlation assumptions are estimated.</p>}

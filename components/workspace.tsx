@@ -8,7 +8,7 @@ import { Heatmap, IndexCards, PortfolioChart, Rankings, TickerMark } from './das
 import { indices, sample, sectorNames, signed, type Stock } from './data';
 import { AccountPage, AlertsPage, CalendarPage, NewsPage, StockPage } from './research';
 import { BacktestPage, PortfolioPage } from './strategy';
-import { Card, PageHead, SourceBadge } from './ui';
+import { Card, PageHead, SourceBadge, StockLink } from './ui';
 
 const sections = [
   { title:'Discover', links:[
@@ -181,7 +181,7 @@ export default function Workspace({page,ticker,topScope=false,initialStocks}: {p
     <dialog className="modal" ref={searchDialog} aria-labelledby="search-title" onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
       <div className="card-head"><h2 id="search-title"><Search size={17}/> Find a stock</h2><button className="icon-btn" aria-label="Close search" onClick={()=>searchDialog.current?.close()}><X size={17}/></button></div>
       <input className="search-input" autoFocus value={search} placeholder="Company or ticker" aria-label="Company or ticker" onChange={event=>setSearch(event.target.value)}/>
-      <div className="modal-results">{searched.length?searched.map(item=><Link href={'/stocks/'+item.ticker} className="modal-result" key={item.ticker} onClick={()=>searchDialog.current?.close()}><TickerMark ticker={item.ticker}/><strong>{item.ticker}</strong><span>{item.name}</span></Link>):<p className="empty">No matches for “{search}”.</p>}</div>
+      <div className="modal-results">{searched.length?searched.map(item=><StockLink ticker={item.ticker} className="modal-result" key={item.ticker} onClick={()=>searchDialog.current?.close()}><TickerMark ticker={item.ticker}/><strong>{item.ticker}</strong><span>{item.name}</span></StockLink>):<p className="empty">No matches for “{search}”.</p>}</div>
     </dialog>
   </div>;
 }
@@ -199,9 +199,9 @@ function DashboardModules({stocks,source,watch,alerts,news,calendar,commentary}:
   const latest=calendar.slice(0,3);
   return <div className="module-grid">
     <Module title="Sector Performance" icon={Activity} path="/rankings">{averages.map(([sector,change])=><div className="list-line" key={sector}><span>{sectorNames[sector]||sector}</span><strong className={change>=0?'positive':'negative'}>{signed(change)}</strong></div>)}</Module>
-    <Module title="Trending Stocks" icon={TrendingUp} path="/rankings">{trending.map(stock=><div className="list-line" key={stock.ticker}><Link href={'/stocks/'+stock.ticker}><strong>{stock.ticker}</strong>{stock.source==='Sample'?' · Sample':''}</Link><strong className={stock.change>=0?'positive':'negative'}>{signed(stock.change)}</strong></div>)}</Module>
+    <Module title="Trending Stocks" icon={TrendingUp} path="/rankings">{trending.map(stock=><div className="list-line" key={stock.ticker}><StockLink ticker={stock.ticker}><strong>{stock.ticker}</strong>{stock.source==='Sample'?' · Sample':''}</StockLink><strong className={stock.change>=0?'positive':'negative'}>{signed(stock.change)}</strong></div>)}</Module>
     <Module title="Market Commentary" icon={Sparkles} path="/news"><p>{commentary?.summary||(comment?`${sectorNames[comment[0]]||comment[0]} leads the covered sectors at ${signed(comment[1])} on an equal-weighted basis. `:'Sector coverage is unavailable. ')}{source.endsWith('Sample')||source==='Sample data'?' Sample data is available in this dashboard.':''}</p></Module>
-    <Module title="Watchlist" icon={Star} path="/watchlist">{watch.length?stocks.filter(stock=>watch.includes(stock.ticker)).slice(0,4).map(stock=><div className="list-line" key={stock.ticker}><Link href={'/stocks/'+stock.ticker}>{stock.ticker}</Link><span className={stock.change>=0?'positive':'negative'}>{signed(stock.change)}</span></div>):<p>Select a star in Stock Rankings to follow a company.</p>}</Module>
+    <Module title="Watchlist" icon={Star} path="/watchlist">{watch.length?stocks.filter(stock=>watch.includes(stock.ticker)).slice(0,4).map(stock=><div className="list-line" key={stock.ticker}><StockLink ticker={stock.ticker}>{stock.ticker}</StockLink><span className={stock.change>=0?'positive':'negative'}>{signed(stock.change)}</span></div>):<p>Select a star in Stock Rankings to follow a company.</p>}</Module>
     <Module title="Alerts" icon={Bell} path="/alerts">{alerts.length?<p>{alerts.filter(item=>item.triggered_at).length} triggered out of {alerts.length} configured.</p>:<p>Set price thresholds to monitor companies you follow.</p>}</Module>
     <Module title="Economic Calendar" icon={CalendarDays} path="/calendar">{latest.length?latest.map(event=><div className="list-line" key={event.date+event.event}><span>{event.event}</span><span>{event.date}</span></div>):<p>Review upcoming economic releases and policy decisions.</p>}</Module>
     <Module title="Market News" icon={Newspaper} path="/news">{news.length?news.slice(0,3).map(item=><div className="list-line" key={item.url}><a href={item.url} rel="noreferrer" target="_blank">{item.title}</a></div>):<p>Check the market news page for the latest available headlines.</p>}</Module>

@@ -3,6 +3,7 @@ import json
 import os
 from datetime import date
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import plotly.express as px
@@ -81,26 +82,23 @@ with areas[0]:
     threshold = right.slider("Minimum score", 0, 100, 0)
     shortlist = [s for s in stocks if (sector == "All sectors" or s["sector"] == sector)
                  and s["score"] >= threshold and query in f'{s["ticker"]} {s["name"]}'.casefold()]
-    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Click a ticker to update the ratios above.")
-    ranking_key = f"stock_ranking:{sector}:{threshold}:{query}"
-
-    def select_ranking_cell():
-        cells = st.session_state[ranking_key].selection.cells
-        if cells:
-            row, _ = cells[0]
-            st.session_state["ticker"] = shortlist[row]["ticker"]
-
+    st.caption(f"{len(shortlist)} of {len(stocks)} companies. Ticker links open ratios in a new tab.")
     columns = ["rank", "ticker", "name", "sector", "price", "change", "score", "rating", "source"]
     if live_count:
         columns.append("asOf")
-    st.dataframe([{field: stock.get(field) for field in columns} for stock in shortlist],
-                 column_config={
-                     "ticker": "Ticker",
-                     "price": st.column_config.NumberColumn("Price", format="$%.2f"),
-                     "change": st.column_config.NumberColumn("Change", format="%+.2f%%"),
-                     "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100),
-                 }, hide_index=True, width="stretch", key=ranking_key, on_select=select_ranking_cell,
-                 selection_mode="single-cell")
+    app_url = st.context.url or ""
+    rows = [
+        {**{field: stock.get(field) for field in columns},
+         "ticker": f"{app_url}?{urlencode({'ticker': stock['ticker']})}"}
+        for stock in shortlist
+    ]
+    st.dataframe(rows, column_config={
+        "ticker": st.column_config.LinkColumn("Ticker", display_text=r"[?&]ticker=([^&]+)$", alignment="left",
+                                              help="Open the stock's ratio evaluation in a new tab."),
+        "price": st.column_config.NumberColumn("Price", format="$%.2f"),
+        "change": st.column_config.NumberColumn("Change", format="%+.2f%%"),
+        "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100),
+    }, hide_index=True, width="stretch")
 
 with areas[1]:
     st.subheader("Portfolio lab")

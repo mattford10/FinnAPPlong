@@ -9,7 +9,7 @@ import { api, errorText, waitForWatchlist, type Alert, type CalendarEvent, type 
 
 import { TickerMark } from './dashboard';
 import { capText, money, num, signed, type Stock } from './data';
-import { Button, Card, PageHead, SourceBadge } from './ui';
+import { Button, Card, PageHead, SourceBadge, StockLink } from './ui';
 
 const Candles=dynamic(()=>import('./candles'),{ssr:false,loading:()=> <p className="empty">Loading chart…</p>});
 
@@ -171,7 +171,7 @@ export function AlertsPage({user,stocks,alerts,onChange}:{user:User|null;stocks:
         <label className="form-field">Trigger when close is<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="above">At or above</option><option value="below">At or below</option></select></label>
         <label className="form-field">Threshold in USD<input value={threshold} type="number" min=".01" step=".01" required onChange={e=>setThreshold(e.target.value)}/></label></div>
         <div className="form-actions"><Button className="primary" disabled={busy}>Create alert</Button>{message&&<span className="form-msg error" role="status">{message}</span>}</div></form></div></Card>
-      <Card><div className="card-head"><div><h2>Your Alerts</h2></div></div><Rows headers={['Ticker','Condition','Status','Action']} rows={alerts.map(row=>[<Link href={'/stocks/'+row.ticker} className="company" key={row.id}><TickerMark ticker={row.ticker}/>{row.ticker}</Link>,`${row.direction==='above'?'≥':'≤'} ${money(row.threshold)}`,row.triggered_at?`Triggered ${row.triggered_at.slice(0,10)}`:'Monitoring',<Button key={row.id} className="outline" disabled={busy} aria-label={`Delete ${row.ticker} alert`} onClick={()=>remove(row.id)}><Trash2 size={14}/></Button>])}/></Card></div>}
+      <Card><div className="card-head"><div><h2>Your Alerts</h2></div></div><Rows headers={['Ticker','Condition','Status','Action']} rows={alerts.map(row=>[<StockLink ticker={row.ticker} className="company" key={row.id}><TickerMark ticker={row.ticker}/>{row.ticker}</StockLink>,`${row.direction==='above'?'≥':'≤'} ${money(row.threshold)}`,row.triggered_at?`Triggered ${row.triggered_at.slice(0,10)}`:'Monitoring',<Button key={row.id} className="outline" disabled={busy} aria-label={`Delete ${row.ticker} alert`} onClick={()=>remove(row.id)}><Trash2 size={14}/></Button>])}/></Card></div>}
   </>;
 }
 type AuthMode='login'|'register'|'forgot'|'reset';

@@ -23,3 +23,8 @@ export function PageHead({title,subtitle,actions}: {title:string;subtitle:string
 export function SourceBadge({source}: {source:string}) {
   return <span className={cn('badge',source==='Yahoo Finance'&&'live')}><i className="dot"/>{source}</span>;
 }
+
+export function StockLink({ticker, ...props}: Omit<ComponentProps<'a'>, 'href' | 'target' | 'rel'> & {ticker: string}) {
+  return <a {...props} href={'/stocks/'+encodeURIComponent(ticker)} target="_blank" rel="noopener noreferrer"
+    aria-label={`View ${ticker} ratios (opens in a new tab)`} />;
+}
